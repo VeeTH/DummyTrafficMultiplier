@@ -20,6 +20,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
+using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Collections;
 using Unity.Entities;
@@ -34,6 +35,7 @@ namespace DummyTrafficMultiplier.Systems
 {
     public partial class TrafficSpawnerAISystem : GameSystemBase
     {
+        [BurstCompile]
         private struct TrafficSpawnerTickJob : IJobChunk
         {
             [ReadOnly]
@@ -116,6 +118,28 @@ namespace DummyTrafficMultiplier.Systems
             [ReadOnly]
             public ComponentTypeSet m_CurrentLaneTypesRelative;
 
+            // MOD: Fields for settings
+            [ReadOnly]
+            public bool m_ToggleCars;
+            [ReadOnly]
+            public bool m_ToggleBoats;
+            [ReadOnly]
+            public bool m_TogglePlanes;
+
+            [ReadOnly]
+            public int m_CarChanceSlider;
+            [ReadOnly]
+            public int m_BoatChanceSlider;
+            [ReadOnly]
+            public int m_PlaneChanceSlider;
+
+            [ReadOnly]
+            public int m_CarMultSpawnSlider;
+            [ReadOnly]
+            public int m_BoatMultSpawnSlider;
+            [ReadOnly]
+            public int m_PlaneMultSpawnSlider;
+
             public EntityCommandBuffer.ParallelWriter m_CommandBuffer;
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
@@ -138,14 +162,14 @@ namespace DummyTrafficMultiplier.Systems
             // MOD: Determines whether the multiplier should be applied based on the Spawner type and Settings toggles
             private bool ShouldApplyMultiplier(bool isRoadSpawner, bool isBoatSpawner, bool isPlaneSpawner)
             {
-                if (isRoadSpawner == true && Mod.m_Setting.ToggleCars == true)
+                if (isRoadSpawner == true && m_ToggleCars == true)
                 {
                     return true;
-                } else if (isBoatSpawner == true && Mod.m_Setting.ToggleBoats == true)
+                } else if (isBoatSpawner == true && m_ToggleBoats == true)
                 {
                     return true;
                 }
-                else if (isPlaneSpawner == true && Mod.m_Setting.TogglePlanes == true)
+                else if (isPlaneSpawner == true && m_TogglePlanes == true)
                 {
                     return true;
                 }
@@ -162,17 +186,17 @@ namespace DummyTrafficMultiplier.Systems
                 float value = random.NextFloat(num * 0.5f, num * 1.5f);
 
                 // check for valid spawner types
-                bool isRoadSpawner = prefabTrafficSpawnerData.m_RoadType.Equals(RoadTypes.Car);
-                bool isBoatSpawner = prefabTrafficSpawnerData.m_RoadType.Equals(RoadTypes.Watercraft);
-                bool isPlaneSpawner = prefabTrafficSpawnerData.m_RoadType.Equals(RoadTypes.Airplane);
+                bool isRoadSpawner = (prefabTrafficSpawnerData.m_RoadType & RoadTypes.Car) != 0;
+                bool isBoatSpawner = (prefabTrafficSpawnerData.m_RoadType & RoadTypes.Watercraft) != 0;
+                bool isPlaneSpawner = (prefabTrafficSpawnerData.m_RoadType & RoadTypes.Airplane) != 0;
 
                 // format spawn chance multipliers
                 float carChanceMultiplier = 1f;
                 float boatChanceMultiplier = 1f;
                 float planeChanceMultiplier = 1f;
-                carChanceMultiplier = Mod.m_Setting.CarChanceSlider;
-                boatChanceMultiplier = Mod.m_Setting.BoatChanceSlider;
-                planeChanceMultiplier = Mod.m_Setting.PlaneChanceSlider;
+                carChanceMultiplier = m_CarChanceSlider;
+                boatChanceMultiplier = m_BoatChanceSlider;
+                planeChanceMultiplier = m_PlaneChanceSlider;
 
                 // apply multiplier to the random value so RequestVehicle() is called more/less often
                 if (ShouldApplyMultiplier(isRoadSpawner, isBoatSpawner, isPlaneSpawner) == true)
@@ -211,13 +235,13 @@ namespace DummyTrafficMultiplier.Systems
                             switch (prefabTrafficSpawnerData.m_RoadType)
                             {
                                 case RoadTypes.Car:
-                                    num2 *= Mod.m_Setting.CarMultSpawnSlider;
+                                    num2 *= m_CarMultSpawnSlider;
                                     break;
                                 case RoadTypes.Watercraft:
-                                    num2 *= Mod.m_Setting.BoatMultSpawnSlider;
+                                    num2 *= m_BoatMultSpawnSlider;
                                     break;
                                 case RoadTypes.Airplane:
-                                    num2 *= Mod.m_Setting.PlaneMultSpawnSlider;
+                                    num2 *= m_PlaneMultSpawnSlider;
                                     break;
                                 default:
                                     break;
@@ -801,6 +825,18 @@ namespace DummyTrafficMultiplier.Systems
             jobData.m_CreaturePrefabChunks = creaturePrefabChunks;
             jobData.m_CurrentLaneTypesRelative = m_CurrentLaneTypesRelative;
             jobData.m_CommandBuffer = m_EndFrameBarrier.CreateCommandBuffer().AsParallelWriter();
+
+            // MOD: Populate settings fields in TickJob
+            jobData.m_ToggleCars = Mod.m_Setting.ToggleCars;
+            jobData.m_ToggleBoats = Mod.m_Setting.ToggleBoats;
+            jobData.m_TogglePlanes = Mod.m_Setting.TogglePlanes;
+            jobData.m_CarChanceSlider = Mod.m_Setting.CarChanceSlider;
+            jobData.m_BoatChanceSlider = Mod.m_Setting.BoatChanceSlider;
+            jobData.m_PlaneChanceSlider = Mod.m_Setting.PlaneChanceSlider;
+            jobData.m_CarMultSpawnSlider = Mod.m_Setting.CarMultSpawnSlider;
+            jobData.m_BoatMultSpawnSlider = Mod.m_Setting.BoatMultSpawnSlider;
+            jobData.m_PlaneMultSpawnSlider = Mod.m_Setting.PlaneMultSpawnSlider;
+
             JobHandle jobHandle3 = JobChunkExtensions.ScheduleParallel(jobData, m_BuildingQuery, JobUtils.CombineDependencies(base.Dependency, jobHandle, jobHandle2, outJobHandle));
             m_PersonalCarSelectData.PostUpdate(jobHandle3);
             m_TransportVehicleSelectData.PostUpdate(jobHandle3);
